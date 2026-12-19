@@ -137,10 +137,10 @@
       management_profile=$(nmcli -g GENERAL.CONNECTION device show "$management_interface")
       current_gateway=$(nmcli -g ipv4.gateway connection show "$management_profile")
       [ "$current_gateway" != "--" ] || current_gateway=
-      if [ "$current_gateway" != 192.168.10.1 ] ||
+      if [ "$current_gateway" != 192.168.20.1 ] ||
          [ "$(nmcli -g ipv4.never-default connection show "$management_profile")" != no ]; then
         nmcli connection modify "$management_profile" \
-          ipv4.gateway 192.168.10.1 \
+          ipv4.gateway 192.168.20.1 \
           ipv4.never-default no
         nmcli device reapply "$management_interface"
         echo changed
@@ -155,7 +155,7 @@
 
       default_routes=$(ip -4 route show default)
       [ "$(printf '%s\n' "$default_routes" | wc -l | tr -d ' ')" -eq 1 ]
-      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.10.1'
+      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.20.1'
   register: utm_rocky_lab_dmz_result
   changed_when: "'changed' in utm_rocky_lab_dmz_result.stdout"
   loop: "{{ utm_clone_vms | selectattr('os', 'equalto', 'rocky9') | selectattr('lab_ipv4_address', 'ne', '') | list + utm_clone_vms | selectattr('os', 'equalto', 'rocky9') | selectattr('dmz_ipv4_address', 'ne', '') | list | unique(attribute='name') }}"
@@ -242,7 +242,7 @@
       fi
       default_routes=$(ip -4 route show default)
       [ "$(printf '%s\n' "$default_routes" | wc -l | tr -d ' ')" -eq 1 ]
-      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.10.1'
+      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.20.1'
       {% if utm_secondary_network_vm.lab_ipv4_address | default('') | length > 0 %}
       ip -4 -o address show dev {{ utm_secondary_network_vm.secondary_guest_interface | quote }} | awk '{print $4}' | grep -Fxq {{ (utm_secondary_network_vm.lab_ipv4_address ~ '/24') | quote }}
       {% endif %}

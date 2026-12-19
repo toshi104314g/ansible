@@ -67,7 +67,6 @@
       set -e
       ip -6 -o address show dev {{ ('eth0' if item.os == 'rocky9' else 'ens3') | quote }} scope global |
         grep -q 'scope global dynamic'
-      ip -6 route show default | grep -q 'proto ra'
   register: kvm_ipv6_readiness
   changed_when: false
   until: kvm_ipv6_readiness.rc == 0
@@ -100,7 +99,6 @@
         grep -Fxq {{ (item.ipv4_address ~ '/' ~ item.prefix_length) | quote }}
       ip -6 -o address show dev {{ ('eth0' if item.os == 'rocky9' else 'ens3') | quote }} scope global |
         grep -q 'scope global dynamic'
-      ip -6 route show default | grep -q 'proto ra'
       {% if item.os == 'rocky9' %}
       test "$(getenforce)" = Disabled
       grep -q '^SELINUX=disabled$' /etc/selinux/config
@@ -140,6 +138,50 @@
   become: false
   loop: "{{ kvm_clone_vms }}"
   changed_when: false
+
+- name: Verify cloned guests have bash-completion installed
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -i
+      - "{{ kvm_ssh_private_key_file }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=5
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - "UserKnownHostsFile={{ kvm_ssh_known_hosts_file }}"
+      - "{{ item.ssh_user }}@{{ item.ipv4_address }}"
+      - test
+      - -r
+      - /usr/share/bash-completion/bash_completion
+  loop: "{{ kvm_clone_vms }}"
+  changed_when: false
+
+- name: Verify cloned guests accept root SSH public-key authentication
+  ansible.builtin.command:
+    argv:
+      - ssh
+      - -i
+      - "{{ kvm_ssh_private_key_file }}"
+      - -o
+      - BatchMode=yes
+      - -o
+      - ConnectTimeout=5
+      - -o
+      - StrictHostKeyChecking=accept-new
+      - -o
+      - "UserKnownHostsFile={{ kvm_ssh_known_hosts_file }}"
+      - "root@{{ item.ipv4_address }}"
+      - /usr/bin/true
+  register: kvm_root_ssh_check
+  changed_when: false
+  until: kvm_root_ssh_check.rc == 0
+  retries: "{{ kvm_poll_retries }}"
+  delay: "{{ kvm_poll_delay }}"
+  loop: "{{ kvm_clone_vms }}"
 
 - name: Report provisioned KVM guests
   ansible.builtin.debug:

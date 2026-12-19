@@ -60,11 +60,11 @@ def select_free_address(
     hosts_file: Path,
 ) -> ipaddress.IPv4Address:
     if not 2 <= start <= end <= 254:
-        raise ValueError("The temporary address range must be within 192.168.10.2-254.")
+        raise ValueError("The temporary address range must be within 192.168.20.2-254.")
 
     unavailable = excluded | hosts_addresses(hosts_file) | interface_addresses(interface)
     for last_octet in range(start, end + 1):
-        candidate = ipaddress.IPv4Address(f"192.168.10.{last_octet}")
+        candidate = ipaddress.IPv4Address(f"192.168.20.{last_octet}")
         if candidate in unavailable:
             continue
 
@@ -99,7 +99,7 @@ def select_free_address(
             )
 
     raise RuntimeError(
-        f"No unused address found in 192.168.10.{start}-192.168.10.{end}."
+        f"No unused address found in 192.168.20.{start}-192.168.20.{end}."
     )
 
 

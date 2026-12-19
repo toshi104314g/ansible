@@ -4,7 +4,7 @@ all:
     ad_dc:
       hosts:
         ad1:
-          ansible_host: "192.168.10.20"
+          ansible_host: "192.168.20.20"
           utm_vm_name: ad1
           utm_os: rocky9
           utm_template_name: rocky9-template
@@ -12,7 +12,7 @@ all:
     samba_file_servers:
       hosts:
         files1:
-          ansible_host: "192.168.10.21"
+          ansible_host: "192.168.20.21"
           utm_vm_name: files1
           utm_os: rocky9
           utm_template_name: rocky9-template
@@ -20,12 +20,12 @@ all:
     linux_clients:
       hosts:
         linux1:
-          ansible_host: "192.168.10.22"
+          ansible_host: "192.168.20.22"
           utm_vm_name: linux1
           utm_os: rocky9
           utm_template_name: rocky9-template
         linux2:
-          ansible_host: "192.168.10.23"
+          ansible_host: "192.168.20.23"
           utm_vm_name: linux2
           utm_os: rocky9
           utm_template_name: rocky9-template
@@ -37,9 +37,9 @@ all:
 
   vars:
     utm_provision: clone
-    utm_global_ipv6_prefix: "2409:"
+    utm_global_ipv6_prefix: "fd12:3456:789a:20:"
     utm_ipv4_prefix_length: 24
-    utm_ipv4_gateway: 192.168.10.1
+    utm_ipv4_gateway: 192.168.20.1
     utm_ipv4_dns_servers:
       - 192.168.10.1
     ansible_user: root

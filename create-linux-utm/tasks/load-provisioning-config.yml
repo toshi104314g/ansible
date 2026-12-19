@@ -125,7 +125,7 @@
           item.value.lab_ipv4_address is not defined
           and item.value.dmz_ipv4_address is not defined
         )
-        or item.value.utm_ipv4_gateway == '192.168.10.1'
+        or item.value.utm_ipv4_gateway == '192.168.20.1'
       - >-
         utm_require_ssh_alias | default(true) == false or
         item.value.utm_provision != 'existing' or
@@ -137,7 +137,7 @@
       utm_global_ipv6_prefix, and IPv4 network settings.
       lab_ipv4_address and dmz_ipv4_address, when provided, must be usable host
       addresses. Hosts using either network must use the configured management
-      guest interface and retain 192.168.10.1 as their management default gateway.
+      guest interface and retain 192.168.20.1 as their management default gateway.
       Existing hosts also require utm_ssh_alias.
   loop: "{{ utm_inventory_hostvars | dict2items }}"
 

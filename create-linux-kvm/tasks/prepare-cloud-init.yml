@@ -23,8 +23,13 @@
       fqdn: {{ item.hostname }}
       manage_etc_hosts: true
       ssh_pwauth: false
-      disable_root: true
+      disable_root: false
       users:
+        - name: root
+          ssh_authorized_keys:
+      {% for public_key in kvm_guest_ssh_public_keys %}
+            - {{ public_key | to_json }}
+      {% endfor %}
         - name: {{ linux_ansible_user }}
           gecos: Ansible automation
           lock_passwd: true
@@ -39,6 +44,7 @@
       packages:
         - qemu-guest-agent
         - openssh-server
+        - bash-completion
       runcmd:
         - [systemctl, start, qemu-guest-agent]
         - [ssh-keygen, -A]

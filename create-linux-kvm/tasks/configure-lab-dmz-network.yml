@@ -164,10 +164,10 @@
       management_profile=$(nmcli -g GENERAL.CONNECTION device show "$management_interface")
       current_gateway=$(nmcli -g ipv4.gateway connection show "$management_profile")
       [ "$current_gateway" != "--" ] || current_gateway=
-      if [ "$current_gateway" != 192.168.10.1 ] ||
+      if [ "$current_gateway" != 192.168.20.1 ] ||
          [ "$(nmcli -g ipv4.never-default connection show "$management_profile")" != no ]; then
         nmcli connection modify "$management_profile" \
-          ipv4.gateway 192.168.10.1 \
+          ipv4.gateway 192.168.20.1 \
           ipv4.never-default no
         nmcli device reapply "$management_interface"
         echo changed
@@ -182,7 +182,7 @@
 
       default_routes=$(ip -4 route show default)
       [ "$(printf '%s\n' "$default_routes" | wc -l | tr -d ' ')" -eq 1 ]
-      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.10.1'
+      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.20.1'
   register: kvm_rocky_lab_dmz_result
   changed_when: "'changed' in kvm_rocky_lab_dmz_result.stdout"
   when: kvm_secondary_network_vm.os == 'rocky9'
@@ -278,7 +278,7 @@
       fi
       default_routes=$(ip -4 route show default)
       [ "$(printf '%s\n' "$default_routes" | wc -l | tr -d ' ')" -eq 1 ]
-      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.10.1'
+      printf '%s\n' "$default_routes" | grep -Fq 'via 192.168.20.1'
       {% if kvm_secondary_network_vm.lab_ipv4_address | default('') | length > 0 %}
       ip -4 -o address show dev lab0 | awk '{print $4}' | grep -Fxq {{ (kvm_secondary_network_vm.lab_ipv4_address ~ '/24') | quote }}
       {% endif %}

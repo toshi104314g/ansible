@@ -21,7 +21,7 @@ class TemporaryIPv4SelectionTests(unittest.TestCase):
     def test_skips_hosts_inventory_and_interface_addresses(self):
         with tempfile.TemporaryDirectory() as temp_dir:
             hosts_file = Path(temp_dir) / "hosts"
-            hosts_file.write_text("192.168.10.201 router\n", encoding="utf-8")
+            hosts_file.write_text("192.168.20.201 router\n", encoding="utf-8")
 
             with patch.object(
                 MODULE.subprocess,
@@ -30,7 +30,7 @@ class TemporaryIPv4SelectionTests(unittest.TestCase):
                     MODULE.subprocess.CompletedProcess(
                         [],
                         0,
-                        '[{"addr_info":[{"local":"192.168.10.203"}]}]',
+                        '[{"addr_info":[{"local":"192.168.20.203"}]}]',
                         "",
                     ),
                     MODULE.subprocess.CompletedProcess([], 0, "", ""),
@@ -40,13 +40,13 @@ class TemporaryIPv4SelectionTests(unittest.TestCase):
                     "br0",
                     201,
                     204,
-                    {MODULE.ipaddress.IPv4Address("192.168.10.202")},
+                    {MODULE.ipaddress.IPv4Address("192.168.20.202")},
                     hosts_file,
                 )
 
-        self.assertEqual(str(address), "192.168.10.204")
+        self.assertEqual(str(address), "192.168.20.204")
         self.assertEqual(run.call_count, 2)
-        self.assertEqual(run.call_args.args[0][-1], "192.168.10.204")
+        self.assertEqual(run.call_args.args[0][-1], "192.168.20.204")
 
     def test_retries_after_arp_detects_an_in_use_address(self):
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -70,10 +70,10 @@ class TemporaryIPv4SelectionTests(unittest.TestCase):
                     hosts_file,
                 )
 
-        self.assertEqual(str(address), "192.168.10.202")
+        self.assertEqual(str(address), "192.168.20.202")
         self.assertEqual(run.call_count, 3)
-        self.assertEqual(run.call_args_list[1].args[0][-1], "192.168.10.201")
-        self.assertEqual(run.call_args_list[2].args[0][-1], "192.168.10.202")
+        self.assertEqual(run.call_args_list[1].args[0][-1], "192.168.20.201")
+        self.assertEqual(run.call_args_list[2].args[0][-1], "192.168.20.202")
 
     def test_surfaces_arp_errors_instead_of_assuming_free(self):
         with tempfile.TemporaryDirectory() as temp_dir:

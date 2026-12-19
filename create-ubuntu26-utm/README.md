@@ -35,7 +35,7 @@ VMの作成・設定だけを実行し、Macの `/etc/hosts` を変更しない�
 PATH="/opt/homebrew/bin:$PATH" ansible-playbook -i inventory/inventory_ubuntu26.yml --ask-become-pass create-ubuntu26-utm/create-ubuntu26-utm.yml --tags hosts_file
 ```
 
-Inventoryの各ホストでは、ホスト名をYAMLのhost key、VM名を `utm_vm_name`、IPv4を `ansible_host` に設定します。各ホストの `utm_provision` は `clone` または `existing` です。`all.vars` には `utm_template_name`、`utm_network_connection`、`utm_global_ipv6_prefix`、`utm_ipv4_prefix_length`、`utm_ipv4_gateway`、`utm_ipv4_dns_servers` を指定します。IPv4は一意にし、DHCP範囲から除外するかルーターで予約してください。既定の `192.168.10.30`〜`.32` は例です。利用前にアドレスの空きとDHCP割り当て範囲を確認してください。
+Inventoryの各ホストでは、ホスト名をYAMLのhost key、VM名を `utm_vm_name`、IPv4を `ansible_host` に設定します。各ホストの `utm_provision` は `clone` または `existing` です。`all.vars` には `utm_template_name`、`utm_network_connection`、`utm_global_ipv6_prefix`、`utm_ipv4_prefix_length`、`utm_ipv4_gateway`、`utm_ipv4_dns_servers` を指定します。IPv4は一意にし、DHCP範囲から除外するかルーターで予約してください。既定の `192.168.20.30`〜`.32` は例です。利用前にアドレスの空きとDHCP割り当て範囲を確認してください。
 
 ## 新しいMac/UTM環境で必要なテンプレート準備
 

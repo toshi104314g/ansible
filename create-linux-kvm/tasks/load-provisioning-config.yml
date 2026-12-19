@@ -201,14 +201,14 @@
           item.value.lab_ipv4_address is not defined
           and item.value.dmz_ipv4_address is not defined
         )
-        or item.value.kvm_ipv4_gateway == '192.168.10.1'
+        or item.value.kvm_ipv4_gateway == '192.168.20.1'
     fail_msg: >-
       Host '{{ item.key }}' must specify kvm_os (rocky9 or ubuntu26),
       kvm_template_image, kvm_vm_name, kvm_provision, and either ansible_host
       or a DHCP-enabled temporary-management configuration, plus a valid
       network attachment, kvm_storage_pool, and IPv4 network settings.
       Optional LAB, DMZ, and private addresses must be usable host addresses.
-      Hosts using LAB or DMZ must retain 192.168.10.1 as their management
+      Hosts using LAB or DMZ must retain 192.168.20.1 as their management
       default gateway. Guests without a management address must use
       kvm_temporary_management with a DHCP-enabled private bridge.
   loop: "{{ kvm_inventory_hostvars | dict2items }}"
