@@ -1,4 +1,12 @@
 ---
+- name: Protect owned VMs from legacy existing-guest configuration
+  ansible.builtin.include_tasks: guard-legacy-utm.yml
+  vars:
+    utm_guard_name: "{{ item.name }}"
+  loop: "{{ utm_existing_vms }}"
+  loop_control:
+    label: "{{ item.name }}"
+
 - name: Check existing UTM guest status
   ansible.builtin.command:
     argv:
@@ -12,9 +20,20 @@
 - name: Start stopped existing UTM guests
   ansible.builtin.command:
     argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ item.item.name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+      - --
       - "{{ utmctl_command }}"
       - start
       - "{{ item.item.name }}"
+  become: true
   loop: "{{ utm_existing_status.results }}"
   when: item.stdout | trim != 'started'
 

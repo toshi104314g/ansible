@@ -194,6 +194,33 @@ class UTMHostOnlyTransactionTests(unittest.TestCase):
         self.assertTrue(MODULE.register(self.driver, TARGET))
         self.assertEqual(self.mapping(), {UUID_A: {MAC_A, MAC_B}})
 
+    def test_retry_after_journal_before_import(self):
+        with patch.object(self.driver, "import_prepared", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                MODULE.register(self.driver, TARGET)
+        self.assertIsNone(self.driver.vm)
+        self.assertIsNone(self.driver.journal["pairs"])
+        self.assertEqual(self.mapping(), {UUID_A: {MAC_A}})
+        self.assertTrue(MODULE.register(self.driver, TARGET))
+
+    def test_retry_after_import_before_nic_record(self):
+        with patch.object(self.driver, "configure_clone", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                MODULE.register(self.driver, TARGET)
+        self.assertEqual(self.driver.vm["state"], "stopped")
+        self.assertIsNone(self.driver.journal["pairs"])
+        self.assertEqual(self.mapping(), {UUID_A: {MAC_A}})
+        self.assertTrue(MODULE.register(self.driver, TARGET))
+
+    def test_retry_after_policy_update_before_start(self):
+        with patch.object(self.driver, "start_vm", side_effect=OSError("interrupted")):
+            with self.assertRaises(OSError):
+                MODULE.register(self.driver, TARGET)
+        self.assertEqual(self.driver.vm["state"], "stopped")
+        self.assertEqual(self.mapping(), {UUID_A: {MAC_A, MAC_B}})
+        self.assertTrue(MODULE.register(self.driver, TARGET))
+        self.assertEqual(self.driver.vm["state"], "started")
+
     def test_failed_postdelete_update_can_resume_without_vm(self):
         MODULE.register(self.driver, TARGET)
         with patch.object(MODULE.POLICY, "replace_allowlist", side_effect=OSError("test")):
@@ -219,6 +246,24 @@ class UTMHostOnlyTransactionTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             MODULE.remove(self.driver, TARGET)
         self.assertEqual(self.driver.stops, 0)
+        self.assertEqual(self.driver.vm["state"], "started")
+
+    def test_authorization_blocks_creation_deletion_and_policy_changes(self):
+        MODULE.register(self.driver, TARGET)
+        before = self.driver.policy_path.read_bytes()
+        self.driver.manager.authorization = object()
+        with patch.object(self.driver, "prepare_clone") as prepare, \
+             patch.object(self.driver, "stop_vm") as stop, \
+             patch.object(self.driver, "delete_vm") as delete, \
+             patch.object(MODULE.POLICY, "replace_allowlist") as replace:
+            for operation in (MODULE.register, MODULE.remove):
+                with self.subTest(operation=operation.__name__), self.assertRaises(RuntimeError):
+                    operation(self.driver, TARGET)
+            prepare.assert_not_called()
+            stop.assert_not_called()
+            delete.assert_not_called()
+            replace.assert_not_called()
+        self.assertEqual(self.driver.policy_path.read_bytes(), before)
         self.assertEqual(self.driver.vm["state"], "started")
 
 

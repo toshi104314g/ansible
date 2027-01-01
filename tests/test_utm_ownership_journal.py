@@ -95,6 +95,14 @@ class UTMOwnershipJournalTests(unittest.TestCase):
         self.assertEqual(self.store.read(self.record["name"]), self.record)
         self.assertEqual(len(list(self.directory.iterdir())), 1)
 
+    def test_enumeration_checks_filename_and_rejects_unexpected_entries(self):
+        self.store.write(self.record, self.transaction)
+        self.assertEqual(self.store.records(), [self.record])
+        extra = self.directory / "unexpected.json"
+        extra.write_text("{}")
+        with self.assertRaisesRegex(ValueError, "unexpected entry"):
+            self.store.records()
+
 
 if __name__ == "__main__":
     unittest.main()

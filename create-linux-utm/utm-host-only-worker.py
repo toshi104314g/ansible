@@ -5,6 +5,7 @@ import importlib.util
 import json
 import os
 import plistlib
+import re
 import shutil
 import stat
 import subprocess
@@ -26,6 +27,7 @@ def _load(name, filename):
 
 BRIDGES = _load("utm_bridges", "configure-network-bridges.py")
 IDENTITIES = _load("utm_host_identities", "utm-host-only-identity.py")
+MAC_PATTERN = re.compile(r"(?:[0-9A-F]{2}:){5}[0-9A-F]{2}\Z")
 
 
 def _command(*args):
@@ -44,6 +46,80 @@ def _get_vm(utmctl, name):
     if not matches:
         return None
     return {"id": str(uuid.UUID(matches[0][0])).upper(), "state": matches[0][1].lower()}
+
+
+def _mac(value):
+    if not isinstance(value, str) or not MAC_PATTERN.fullmatch(value.upper()):
+        raise ValueError("UTM NIC has an invalid or missing MAC address")
+    return value.upper()
+
+
+def _registered_macs(exclude_vm_id=None):
+    script = (
+        'var app = Application("UTM"); '
+        "JSON.stringify(app.virtualMachines().map(vm => ({"
+        "id: vm.id(), name: vm.name(), macs: vm.configuration().networkInterfaces.map(n => n.address)"
+        "})))"
+    )
+    machines = json.loads(_command("osascript", "-l", "JavaScript", "-e", script))
+    if not isinstance(machines, list):
+        raise ValueError("UTM returned an invalid VM list")
+    if not machines:
+        return set()
+    preferences = Path.home() / "Library/Containers/com.utmapp.UTM/Data/Library/Preferences/com.utmapp.UTM.plist"
+    with preferences.open("rb") as file:
+        registry = plistlib.load(file).get("Registry")
+    if not isinstance(registry, dict):
+        raise ValueError("UTM saved VM registry is invalid")
+    saved = {}
+    for key, entry in registry.items():
+        vm_id = str(uuid.UUID(key)).upper()
+        if vm_id in saved:
+            raise ValueError("UTM saved registry contains duplicate VM identities")
+        saved[vm_id] = entry
+    addresses = set()
+    ids = set()
+    for machine in machines:
+        if not isinstance(machine, dict) or set(machine) != {"id", "name", "macs"}:
+            raise ValueError("UTM returned an invalid VM network list")
+        vm_id = str(uuid.UUID(machine["id"])).upper()
+        if vm_id in ids or not isinstance(machine["macs"], list):
+            raise ValueError("UTM returned duplicate VM identities or invalid NICs")
+        ids.add(vm_id)
+        if vm_id != exclude_vm_id:
+            addresses.update(_mac(mac) for mac in machine["macs"])
+            entry = saved.get(vm_id)
+            if entry is None:
+                name = machine["name"]
+                if not isinstance(name, str) or name in (".", "..") or Path(name).name != name:
+                    raise ValueError("Registered VM name cannot identify its saved package")
+                package = str(
+                    Path.home() / "Library/Containers/com.utmapp.UTM/Data/Documents"
+                    / f"{name}.utm"
+                )
+            elif isinstance(entry, dict) and isinstance(entry.get("Package"), dict):
+                package = entry["Package"].get("Path")
+            else:
+                raise ValueError("Registered VM has an invalid saved UTM registry entry")
+            if not isinstance(package, str) or not Path(package).is_absolute():
+                raise ValueError("Registered VM has an invalid saved package path")
+            with (Path(package) / "config.plist").open("rb") as file:
+                config = plistlib.load(file)
+            if str(uuid.UUID(config["Information"]["UUID"])).upper() != vm_id:
+                raise ValueError("Saved UTM VM identity differs from its registry")
+            networks = config.get("Network")
+            if not isinstance(networks, list) or any(not isinstance(n, dict) for n in networks):
+                raise ValueError("Saved UTM VM has invalid NICs")
+            addresses.update(_mac(network.get("MacAddress")) for network in networks)
+    return addresses
+
+
+def _check_mac_uniqueness(networks, exclude_vm_id=None):
+    if not isinstance(networks, list) or not networks or any(not isinstance(n, dict) for n in networks):
+        raise ValueError("UTM configuration has no NICs")
+    addresses = [_mac(network.get("MacAddress")) for network in networks]
+    if len(set(addresses)) != len(addresses) or set(addresses) & _registered_macs(exclude_vm_id):
+        raise ValueError("UTM NIC MAC conflicts with another registered VM or NIC")
 
 
 def _staging_base():
@@ -114,19 +190,25 @@ def _prepare(target, utmctl):
         with config_path.open("rb") as file:
             config = plistlib.load(file)
         original = config.get("Network")
-        if not isinstance(original, list) or not original or not isinstance(config.get("Information"), dict):
+        if (
+            not isinstance(original, list)
+            or not original
+            or any(not isinstance(network, dict) for network in original)
+            or not isinstance(config.get("Information"), dict)
+        ):
             raise ValueError("UTM template configuration is invalid")
         vm_id = str(uuid.uuid4()).upper()
         config["Information"]["UUID"] = vm_id
         config["Information"]["Name"] = target["name"]
         networks = []
-        used_macs = set()
+        used_macs = _registered_macs()
+        used_macs.update(_mac(network.get("MacAddress")) for network in original)
         for index, role in enumerate(target["roles"]):
             template = original[index] if index < len(original) else original[0]
             if not isinstance(template, dict):
                 raise ValueError("UTM template NIC is invalid")
             if "bridge" in role:
-                network = BRIDGES.network_for_bridge(template, role["bridge"], used_macs)
+                network = BRIDGES.network_for_bridge(template, role["bridge"], set())
             else:
                 IDENTITIES._uuid(role["host_only_uuid"])
                 network = dict(template)
@@ -164,6 +246,7 @@ def _inspect(target, documents, utmctl):
     path = Path(documents) / f"{target['name']}.utm" / "config.plist"
     with path.open("rb") as file:
         config = plistlib.load(file)
+    _check_mac_uniqueness(config["Network"], exclude_vm_id=vm["id"])
     cached = BRIDGES.utm_networks(target["name"])
     host_indices = {
         index: role["host_only_uuid"]
@@ -202,6 +285,14 @@ def perform(request):
     if action == "import":
         record = request["record"]
         _staging_parent(record["staging"], target["name"])
+        with (Path(record["staging"]) / "config.plist").open("rb") as file:
+            config = plistlib.load(file)
+        if (
+            config["Information"]["UUID"] != record["vm_id"]
+            or config["Information"]["Name"] != target["name"]
+        ):
+            raise ValueError("Staged UTM identity does not match the ownership record")
+        _check_mac_uniqueness(config["Network"])
         script = (
             'tell application "UTM"\n'
             f"  import new virtual machine from (POSIX file {BRIDGES.applescript_string(record['staging'])})\n"

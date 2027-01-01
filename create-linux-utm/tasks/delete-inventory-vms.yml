@@ -12,9 +12,20 @@
 - name: Stop running inventory virtual machines
   ansible.builtin.command:
     argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ item.item.utm_name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+      - --
       - "{{ utmctl_command }}"
       - stop
       - "{{ item.item.utm_name }}"
+  become: true
   loop: "{{ utm_delete_vm_status.results }}"
   when: item.stdout | trim == 'started'
 
@@ -34,9 +45,20 @@
 - name: Delete registered inventory virtual machines
   ansible.builtin.command:
     argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ item.utm_name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+      - --
       - "{{ utmctl_command }}"
       - delete
       - "{{ item.utm_name }}"
+  become: true
   loop: "{{ utm_registered_delete_targets }}"
 
 - name: Confirm inventory virtual machines are absent from UTM

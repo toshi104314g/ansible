@@ -7,6 +7,18 @@
           - "{{ utm_clone_vm }}"
         utm_current_clone_initial_status: unknown
         utm_current_clone_hostname: unknown
+        utm_legacy_guard_passed: false
+
+    - name: Protect owned VMs from legacy provisioning
+      ansible.builtin.include_tasks: guard-legacy-utm.yml
+      vars:
+        utm_guard_name: "{{ utm_clone_vm.name }}"
+      when: not utm_clone_vm.host_only_registration_enabled
+
+    - name: Record successful legacy ownership check
+      ansible.builtin.set_fact:
+        utm_legacy_guard_passed: true
+      when: not utm_clone_vm.host_only_registration_enabled
 
     - name: Require UTM VM name and inventory hostname to match
       ansible.builtin.assert:
@@ -163,9 +175,20 @@
     - name: Restore the initial stopped state for a failed existing UTM VM
       ansible.builtin.command:
         argv:
+          - /usr/bin/python3
+          - -I
+          - "{{ playbook_dir }}/../utm-legacy-guard.py"
+          - --name
+          - "{{ utm_clone_vm.name }}"
+          - --uid
+          - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+          - --utmctl
+          - "{{ utmctl_command }}"
+          - --
           - "{{ utmctl_command }}"
           - stop
           - "{{ utm_clone_vm.name }}"
+      become: true
       register: utm_current_clone_restore_stop
       failed_when: false
       changed_when: utm_current_clone_restore_stop.rc == 0
@@ -173,6 +196,7 @@
         - utm_current_clone_was_registered | default(false)
         - utm_current_clone_initial_status | default('unknown') == 'stopped'
         - not (utm_clone_vm.host_only_registration_enabled | default(false))
+        - utm_legacy_guard_passed | default(false)
 
     - name: Warn if a failed existing UTM VM could not be stopped
       ansible.builtin.debug:
@@ -203,3 +227,10 @@
       ansible.builtin.fail:
         msg: "Host Only provisioning failed; the owned VM and Policy require reconciliation before retry."
       when: utm_clone_vm.host_only_registration_enabled | default(false)
+
+    - name: Fail explicitly if legacy ownership could not be established
+      ansible.builtin.fail:
+        msg: "Legacy provisioning refused because VM ownership could not be established."
+      when:
+        - not (utm_clone_vm.host_only_registration_enabled | default(false))
+        - not (utm_legacy_guard_passed | default(false))

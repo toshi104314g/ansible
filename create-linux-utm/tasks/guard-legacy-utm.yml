@@ -1,0 +1,15 @@
+---
+- name: Refuse legacy access to a transaction-owned UTM VM
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ utm_guard_name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+  become: true
+  changed_when: false

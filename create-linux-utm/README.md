@@ -34,6 +34,7 @@ PATH="/opt/homebrew/bin:$PATH" ansible-playbook \
 # Create/configure VMs without changing /etc/hosts
 PATH="/opt/homebrew/bin:$PATH" ansible-playbook \
   -i inventory/inventory_linux_utm.yml \
+  --ask-become-pass \
   create-linux-utm/create-linux-utm.yml \
   --skip-tags hosts_file
 
@@ -47,6 +48,7 @@ PATH="/opt/homebrew/bin:$PATH" ansible-playbook \
 # Delete the selected inventory VMs (requires typing DELETE)
 PATH="/opt/homebrew/bin:$PATH" ansible-playbook \
   -i inventory/inventory_linux_utm.yml \
+  --ask-become-pass \
   create-linux-utm/create-linux-utm.yml \
   --tags delete \
   --skip-tags remove_hosts_file
@@ -100,5 +102,64 @@ verified. Interrupted transactions retain their ownership record for retry.
 Keep the option and roles in the inventory when deleting the VM. Deletion uses
 the recorded ownership, retains template protection and explicit confirmation,
 and removes only the owned identities after Collector confirms disappearance.
-It refuses to remove the last MAC required by a configured network. Do not
-delete an opted-in VM using the legacy disabled path.
+It refuses to remove the last MAC required by a configured network. Legacy
+create, existing-guest configuration, and delete paths reject a recorded VM by
+name or UTM UUID, including a renamed VM. These checks and each legacy UTM
+mutation hold the manager lock when the manager is installed. Because the
+journal is root-only, legacy operations now also require become privileges;
+UTM commands themselves still run as the invoking user.
+
+Every imported NIC receives a new MAC. The worker checks the template NICs,
+all registered UTM cached and saved NICs, and other NICs of the clone before
+import, and checks again before Policy reconciliation. It refuses to proceed
+if a registered VM's saved configuration cannot be verified. External UTM
+operations that do not use this playbook do not take its lock and must not run
+concurrently.
+
+### Interrupted transactions
+
+The following isolated tests exercise the recovery boundaries without changing
+UTM or the deployed Collector and Policy:
+
+```sh
+python3 -m unittest discover -s tests -p 'test_utm_host_only_transaction.py'
+```
+
+They interrupt (1) after recording ownership but before import, (2) after
+import but before recording NICs, (3) after updating Policy but before startup,
+and (4) after deleting the VM but before updating Policy. In each case verify
+the recorded UUID and expected VM state, that no unintended MAC was added or
+removed, and that rerunning the same enabled inventory completes the operation.
+The tests also verify that enabled auto-Apply authorization blocks create,
+delete and Policy replacement.
+
+For an actual interruption, first leave the VM, journal, staging and Policy
+unchanged. Do not start the VM or switch to the legacy path. An authorized
+administrator should privately record the journal's VM UUID, NIC pairs and
+staging path, inspect the UTM VM and a fresh complete Collector inventory, and
+compare them with Policy. Never publish those records. If auto-Apply
+authorization exists, retry is refused; do not change authorization from the
+playbook. Retry only after an administrator independently establishes an
+approved manual-safe state, and only with the original enabled inventory.
+
+If staging is missing before import, identity differs, the journal is corrupt,
+an unexpected inventory difference exists, or the last required MAC would be
+removed, automatic recovery may be impossible. Do not delete the journal,
+modify the Policy, or adopt a same-named VM merely to make a retry pass. An
+administrator must reconcile the exact VM UUID, saved NICs, staging backup,
+fresh inventory and Policy under the manager lock, with authorization absent
+and Executor READY and Guard absent. Restore the exact verified staged bundle
+if available and retry.
+
+If staging cannot be restored and the journal has no recorded NIC pairs, an
+administrator may retire that one record only after privately backing it up
+and, while holding the manager lock, rechecking all of the following: the
+manual-safe state above; no UTM VM with either the recorded name or UUID;
+the exact recorded staging bundle is absent; the fresh complete inventory
+equals the unchanged Policy; and the reread journal still has no NIC pairs.
+Use `JournalStore.remove(name, transaction)` with the active
+`locked_manual_transaction` token, verify the record is gone and the Policy
+is unchanged, then retry creation from the original enabled inventory.
+If any condition is uncertain, or NIC pairs were recorded, preserve the
+evidence and arrange a separately reviewed repair instead. Never clear a Guard
+or disable/re-enable auto-Apply as part of recovery.

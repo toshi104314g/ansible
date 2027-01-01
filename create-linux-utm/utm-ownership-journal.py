@@ -105,8 +105,14 @@ class JournalStore:
         return self.directory / f"{digest}.json"
 
     def read(self, name):
+        record = self._read_path(self._path(name))
+        if record is not None and record["name"] != name:
+            raise ValueError("VM ownership record does not match the requested name")
+        return record
+
+    def _read_path(self, path):
         try:
-            descriptor = os.open(self._path(name), os.O_RDONLY | os.O_NOFOLLOW)
+            descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW)
         except FileNotFoundError:
             return None
         try:
@@ -127,9 +133,20 @@ class JournalStore:
             os.close(descriptor)
         record = json.loads(raw, object_pairs_hook=_unique_pairs)
         _validate_record(record)
-        if record["name"] != name:
-            raise ValueError("VM ownership record does not match the requested name")
+        if self._path(record["name"]) != path:
+            raise ValueError("VM ownership record filename does not match its identity")
         return record
+
+    def records(self):
+        records = []
+        for path in self.directory.iterdir():
+            if not re.fullmatch(r"[0-9a-f]{64}\.json", path.name):
+                raise ValueError("Journal directory contains an unexpected entry")
+            record = self._read_path(path)
+            if record is None:
+                raise ValueError("VM ownership record disappeared during inspection")
+            records.append(record)
+        return records
 
     def write(self, record, transaction):
         transaction.require_active()

@@ -43,6 +43,14 @@
       tags:
         - utm_inventory
 
+    - name: Protect owned VMs from legacy deletion
+      ansible.builtin.include_tasks: guard-legacy-utm.yml
+      vars:
+        utm_guard_name: "{{ item.utm_name }}"
+      loop: "{{ utm_delete_targets | rejectattr('host_only_registration_enabled') | list }}"
+      loop_control:
+        label: "{{ item.utm_name }}"
+
     - name: Reconcile and delete owned Host Only virtual machines
       ansible.builtin.include_tasks: host-only-transaction.yml
       vars:

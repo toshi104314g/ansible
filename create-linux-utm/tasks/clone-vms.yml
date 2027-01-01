@@ -27,11 +27,22 @@
 - name: Clone missing UTM virtual machines from each host template
   ansible.builtin.command:
     argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ item.name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+      - --
       - "{{ utmctl_command }}"
       - clone
       - "{{ item.template_name }}"
       - --name
       - "{{ item.name }}"
+  become: true
   loop: "{{ utm_clone_vms }}"
   when: item.name not in utm_vm_names
 
@@ -65,6 +76,12 @@
     argv: >-
       {{
         [
+          '/usr/bin/python3', '-I',
+          playbook_dir ~ '/../utm-legacy-guard.py',
+          '--name', item.item.name,
+          '--uid', lookup('ansible.builtin.pipe', 'id -u'),
+          '--utmctl', utmctl_command,
+          '--',
           'python3',
           playbook_dir ~ '/../configure-network-bridges.py',
           utm_documents_directory,
@@ -92,6 +109,7 @@
           )
         + (['--running'] if item.stdout | trim == 'started' else [])
       }}
+  become: true
   register: utm_network_bridge_update
   changed_when: utm_network_bridge_update.stdout | trim == 'changed'
   loop: "{{ utm_start_status.results }}"
@@ -101,9 +119,20 @@
 - name: Start stopped cloned VMs
   ansible.builtin.command:
     argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-legacy-guard.py"
+      - --name
+      - "{{ item.item.name }}"
+      - --uid
+      - "{{ lookup('ansible.builtin.pipe', 'id -u') }}"
+      - --utmctl
+      - "{{ utmctl_command }}"
+      - --
       - "{{ utmctl_command }}"
       - start
       - "{{ item.item.name }}"
+  become: true
   loop: "{{ utm_start_status.results }}"
   when: item.stdout | trim != 'started'
 
