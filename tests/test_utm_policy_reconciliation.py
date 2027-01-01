@@ -11,6 +11,12 @@ SCRIPT_PATH = (
 SPEC = importlib.util.spec_from_file_location("reconcile_utm_policy", SCRIPT_PATH)
 MODULE = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MODULE)
+IDENTITY_SPEC = importlib.util.spec_from_file_location(
+    "utm_host_only_identity",
+    SCRIPT_PATH.with_name("utm-host-only-identity.py"),
+)
+IDENTITY = importlib.util.module_from_spec(IDENTITY_SPEC)
+IDENTITY_SPEC.loader.exec_module(IDENTITY)
 
 UUID_A = "12345678-1234-1234-1234-123456789ABC"
 UUID_B = "87654321-4321-4321-4321-CBA987654321"
@@ -20,6 +26,31 @@ MAC_C = "02:00:00:00:00:03"
 
 
 class UTMPolicyReconciliationTests(unittest.TestCase):
+    def test_verified_vm_identity_drives_only_its_add_and_removal(self):
+        config = {
+            "Network": [{
+                "Mode": "Host",
+                "HostNetUuid": UUID_A,
+                "MacAddress": MAC_B,
+                "Hardware": "virtio-net-pci",
+            }]
+        }
+        cached = [{"mode": "host", "address": MAC_B, "hardware": "virtio-net-pci"}]
+        owned = IDENTITY.verify_host_only_identities(config, cached, {0: UUID_A})
+        baseline = {UUID_A: {MAC_A}}
+        after_clone = {UUID_A: {MAC_A, MAC_B}}
+
+        updated = MODULE.reconcile_allowed_networks(
+            baseline, after_clone, owned, "add", {UUID_A}
+        )
+        self.assertEqual(updated, after_clone)
+        self.assertEqual(
+            MODULE.reconcile_allowed_networks(
+                updated, baseline, owned, "remove", {UUID_A}
+            ),
+            baseline,
+        )
+
     def test_add_only_owned_pairs_and_repeat_without_changes(self):
         policy = {UUID_A: {MAC_A}}
         observed = {UUID_A: {MAC_A, MAC_B}, UUID_B: {MAC_C}}

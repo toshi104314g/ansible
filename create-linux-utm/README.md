@@ -69,3 +69,10 @@ Host Only Collector and Policy integration is not yet connected to this playbook
 component only; it does not configure UTM, verify VM ownership or inventory
 freshness, coordinate concurrent runs, or update Policy. The existing Bridged
 provisioning and deletion behavior is unchanged.
+
+`utm-host-only-identity.py` checks selected NIC identities against a saved UTM
+configuration and the scriptable fields of UTM's cached configuration. It is
+also not connected to the playbook. UTM does not expose `HostNetUuid` through
+its scripting interface; callers must first make UTM save its cached
+configuration and must not treat a directly edited plist as proof of the UUID
+used at startup.
