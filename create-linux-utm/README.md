@@ -65,14 +65,14 @@ A guest is skipped with a warning if its UTM VM name differs from its inventory 
 ## Host Only policy integration
 
 Host Only Collector and Policy integration is not yet connected to this playbook.
-`reconcile-utm-policy.py` is an isolated, side-effect-free reconciliation
-component only; it does not configure UTM, verify VM ownership or inventory
-freshness, coordinate concurrent runs, or update Policy. The existing Bridged
-provisioning and deletion behavior is unchanged.
+The experimental helper modules are not a complete or safe standalone
+provisioning workflow. In particular, they do not establish VM ownership,
+check auto-Apply authorization, or lock the entire transaction. Do not use
+them to modify the deployed Policy.
 
-`utm-host-only-identity.py` checks selected NIC identities against a saved UTM
-configuration and the scriptable fields of UTM's cached configuration. It is
-also not connected to the playbook. UTM does not expose `HostNetUuid` through
-its scripting interface; callers must first make UTM save its cached
-configuration and must not treat a directly edited plist as proof of the UUID
-used at startup.
+The UTM configuration helper requires each selected Host Only NIC and UUID to
+already exist at the corresponding index in the template. UTM does not expose
+`HostNetUuid` through its scripting interface; the helper makes UTM save its
+cached configuration before checking the saved UUID and scriptable NIC
+fields. A directly edited plist alone is not proof of the UUID used at startup.
+The existing Bridged provisioning and deletion behavior is unchanged.
