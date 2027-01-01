@@ -61,3 +61,11 @@ For non-interactive deletion, explicitly confirm with `-e utm_delete_confirmatio
 During creation, UTM clones are provisioned concurrently, each as an independent inventory host. Ansible's `forks` setting limits the number running at once; use `-f` to override it for a run (for example, `-f 8`). Each guest uses a separate SSH known-hosts file during provisioning to avoid concurrent writes to the shared file.
 
 A guest is skipped with a warning if its UTM VM name differs from its inventory hostname, or if its current guest hostname is neither the inventory hostname nor a clean template default. Other UTM guests continue provisioning. A guest that fails another provisioning task is also reported as skipped, and is excluded from the hosts-file update.
+
+## Host Only policy integration
+
+Host Only Collector and Policy integration is not yet connected to this playbook.
+`reconcile-utm-policy.py` is an isolated, side-effect-free reconciliation
+component only; it does not configure UTM, verify VM ownership or inventory
+freshness, coordinate concurrent runs, or update Policy. The existing Bridged
+provisioning and deletion behavior is unchanged.
