@@ -1,0 +1,29 @@
+---
+- name: Run serialized Host Only transaction
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3
+      - -I
+      - "{{ playbook_dir }}/../utm-host-only-driver.py"
+    stdin: >-
+      {{
+        {
+          'action': utm_host_only_action,
+          'target': utm_host_only_target,
+          'documents': utm_documents_directory,
+          'utmctl': utmctl_command
+        } | to_json
+      }}
+  become: true
+  register: utm_host_only_result
+  failed_when: false
+  changed_when: >-
+    utm_host_only_result.rc == 0
+    and (utm_host_only_result.stdout | from_json).changed
+  no_log: true
+
+- name: Report Host Only transaction failures
+  ansible.builtin.assert:
+    that:
+      - utm_host_only_result.rc == 0
+    fail_msg: "{{ utm_host_only_result.stderr | default('Host Only transaction failed') }}"

@@ -5,6 +5,9 @@
       - item.utm_name not in (utm_delete_targets | map(attribute='template_name') | list)
     fail_msg: "Refusing to delete template VM '{{ item.utm_name }}'."
   loop: "{{ utm_delete_targets }}"
+  loop_control:
+    label: "{{ item.utm_name }}"
+  no_log: "{{ item.host_only_registration_enabled }}"
 
 - name: List registered UTM VMs before deletion
   ansible.builtin.command:

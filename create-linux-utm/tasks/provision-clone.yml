@@ -16,6 +16,13 @@
           UTM VM name '{{ utm_clone_vm.name }}' does not match inventory hostname
           '{{ utm_clone_vm.hostname }}'; this VM will be skipped.
 
+    - name: Refuse Host Only clone names that collide with any inventory template
+      ansible.builtin.assert:
+        that:
+          - utm_clone_vm.name not in (utm_inventory_hostvars.values() | map(attribute='utm_template_name') | list)
+        fail_msg: "A Host Only clone cannot use an inventory template name."
+      when: utm_clone_vm.host_only_registration_enabled
+
     - name: Check whether the UTM guest IPv4 address conflicts with Mac hosts entries
       ansible.builtin.command:
         argv:
@@ -73,6 +80,17 @@
 
     - name: Clone and start the UTM VM
       ansible.builtin.import_tasks: clone-vms.yml
+      when: not utm_clone_vm.host_only_registration_enabled
+
+    - name: Register Host Only identities and start the UTM VM
+      ansible.builtin.include_tasks: host-only-transaction.yml
+      vars:
+        utm_host_only_action: create
+        utm_host_only_target:
+          name: "{{ utm_clone_vm.name }}"
+          template: "{{ utm_clone_vm.template_name }}"
+          roles: "{{ utm_clone_vm.host_only_nic_roles }}"
+      when: utm_clone_vm.host_only_registration_enabled
 
     - name: Discover the UTM VM address and verify SSH
       ansible.builtin.import_tasks: discover-clones.yml
@@ -154,6 +172,7 @@
       when:
         - utm_current_clone_was_registered | default(false)
         - utm_current_clone_initial_status | default('unknown') == 'stopped'
+        - not (utm_clone_vm.host_only_registration_enabled | default(false))
 
     - name: Warn if a failed existing UTM VM could not be stopped
       ansible.builtin.debug:
@@ -179,3 +198,8 @@
           Failed task: {{ ansible_failed_task.name | default('unknown task') }}.
           {{ ansible_failed_result.msg
              | default(ansible_failed_result.stderr | default('No error details were returned.')) }}
+
+    - name: Fail explicitly for a Host Only transaction or provisioning failure
+      ansible.builtin.fail:
+        msg: "Host Only provisioning failed; the owned VM and Policy require reconciliation before retry."
+      when: utm_clone_vm.host_only_registration_enabled | default(false)

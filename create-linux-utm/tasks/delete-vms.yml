@@ -43,6 +43,27 @@
       tags:
         - utm_inventory
 
+    - name: Reconcile and delete owned Host Only virtual machines
+      ansible.builtin.include_tasks: host-only-transaction.yml
+      vars:
+        utm_host_only_action: delete
+        utm_host_only_target:
+          name: "{{ item.utm_name }}"
+          template: "{{ item.template_name }}"
+          roles: "{{ item.host_only_nic_roles }}"
+      loop: "{{ utm_delete_targets | selectattr('host_only_registration_enabled') | list }}"
+      loop_control:
+        label: "{{ item.utm_name }}"
+
+    - name: Exclude Host Only virtual machines from legacy deletion
+      ansible.builtin.set_fact:
+        utm_registered_delete_targets: >-
+          {{
+            utm_registered_delete_targets
+            | rejectattr('host_only_registration_enabled')
+            | list
+          }}
+
     - name: Stop and delete inventory virtual machines
       ansible.builtin.import_tasks: delete-inventory-vms.yml
 

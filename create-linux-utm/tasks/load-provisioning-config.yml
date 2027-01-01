@@ -57,6 +57,18 @@
       - item.value.utm_os in ['rocky9', 'ubuntu26']
       - item.value.utm_provision is defined
       - item.value.utm_provision in ['clone', 'existing']
+      - item.value.utm_host_only_registration_enabled | default(false) is boolean
+      - >-
+        not (item.value.utm_host_only_registration_enabled | default(false))
+        or (
+          item.value.utm_provision == 'clone'
+          and item.value.utm_host_only_nic_roles is defined
+          and item.value.utm_host_only_nic_roles is sequence
+          and item.value.utm_host_only_nic_roles is not string
+          and item.value.utm_host_only_nic_roles | length
+              == 1 + (1 if item.value.lab_ipv4_address is defined else 0)
+                   + (1 if item.value.dmz_ipv4_address is defined else 0)
+        )
       - item.value.ansible_host is defined
       - item.value.ansible_host is match('^[0-9]{1,3}(\\.[0-9]{1,3}){3}$')
       - item.value.ansible_host.split('.') | map('int') | select('gt', 255) | list | length == 0
@@ -140,6 +152,9 @@
       guest interface and retain 192.168.20.1 as their management default gateway.
       Existing hosts also require utm_ssh_alias.
   loop: "{{ utm_inventory_hostvars | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: "{{ item.value.utm_host_only_nic_roles is defined }}"
 
 - name: Require unique guest names, UTM names, and IPv4 addresses
   ansible.builtin.assert:
@@ -169,6 +184,8 @@
           'hostname': item.key,
           'name': item.value.utm_vm_name,
           'template_name': item.value.utm_template_name,
+          'host_only_registration_enabled': item.value.utm_host_only_registration_enabled | default(false),
+          'host_only_nic_roles': item.value.utm_host_only_nic_roles | default([]),
           'os': item.value.utm_os,
           'ssh_user': linux_ansible_user,
           'bootstrap_user': 'root' if item.value.utm_os == 'rocky9' else 'toshiyuki',
@@ -222,10 +239,15 @@
         utm_delete_targets + [{
           'inventory_hostname': item.key,
           'utm_name': item.value.utm_vm_name,
-          'template_name': item.value.utm_template_name
+          'template_name': item.value.utm_template_name,
+          'host_only_registration_enabled': item.value.utm_host_only_registration_enabled | default(false),
+          'host_only_nic_roles': item.value.utm_host_only_nic_roles | default([])
         }]
       }}
   loop: "{{ utm_inventory_hostvars | dict2items }}"
+  loop_control:
+    label: "{{ item.key }}"
+  no_log: "{{ item.value.utm_host_only_nic_roles is defined }}"
 
 - name: Check the UTM management SSH public key
   ansible.builtin.stat:

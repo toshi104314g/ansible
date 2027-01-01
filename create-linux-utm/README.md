@@ -18,7 +18,7 @@ Per-VM IP addresses and guest settings stay in the selected inventory. `utm_glob
 
 Clone provisioning initially connects over an RA-assigned IPv6 address matching `utm_global_ipv6_prefix`; the Mac management interface must also have IPv6 enabled. On VLAN20, the inventory prefix is `fd12:3456:789a:20:`. The configured static IPv4 address is applied after that initial SSH connection.
 
-Before a clone is started, its UTM `config.plist` and UTM's in-memory configuration are updated using the host-interface mapping in the shared topology. A LAB address adds a guest interface on `vlan0`; a DMZ address adds one on `vlan1`. DMZ-only guests therefore use their first additional NIC, without a dummy LAB interface. Guests with both addresses use their first additional NIC for LAB and their second for DMZ. Running VMs are not modified; if their bridge configuration needs changes, the playbook reports an error instead.
+By default, before a clone is started, its UTM `config.plist` and UTM's in-memory configuration are updated using the host-interface mapping in the shared topology. A LAB address adds a guest interface on `vlan0`; a DMZ address adds one on `vlan1`. DMZ-only guests therefore use their first additional NIC, without a dummy LAB interface. Guests with both addresses use their first additional NIC for LAB and their second for DMZ. Running VMs are not modified; if their bridge configuration needs changes, the playbook reports an error instead. The opt-in Host Only workflow below uses explicit NIC roles instead.
 
 After the management interface is configured, provisioning also configures each optional LAB/DMZ address on its corresponding guest interface. Rocky guests use NetworkManager profiles; Ubuntu guests use Netplan. Both networks may be configured on one guest. Existing UTM guests must already have the corresponding bridged interfaces. The LAB/DMZ interfaces do not install default routes; the management interface retains `utm_ipv4_gateway`, which must be `192.168.20.1` for hosts using either network.
 
@@ -60,19 +60,45 @@ For non-interactive deletion, explicitly confirm with `-e utm_delete_confirmatio
 
 During creation, UTM clones are provisioned concurrently, each as an independent inventory host. Ansible's `forks` setting limits the number running at once; use `-f` to override it for a run (for example, `-f 8`). Each guest uses a separate SSH known-hosts file during provisioning to avoid concurrent writes to the shared file.
 
-A guest is skipped with a warning if its UTM VM name differs from its inventory hostname, or if its current guest hostname is neither the inventory hostname nor a clean template default. Other UTM guests continue provisioning. A guest that fails another provisioning task is also reported as skipped, and is excluded from the hosts-file update.
+A guest is skipped with a warning if its UTM VM name differs from its inventory hostname, or if its current guest hostname is neither the inventory hostname nor a clean template default. Other UTM guests continue provisioning. A guest that fails another provisioning task is also reported as skipped, and is excluded from the hosts-file update. Opted-in Host Only provisioning additionally reports a failure rather than hiding it as a skip.
 
 ## Host Only policy integration
 
-Host Only Collector and Policy integration is not yet connected to this playbook.
-The experimental helper modules are not a complete or safe standalone
-provisioning workflow. In particular, they do not establish VM ownership,
-check auto-Apply authorization, or lock the entire transaction. Do not use
-them to modify the deployed Policy.
+Host Only integration is opt-in per clone. With the option absent or `false`,
+the existing Bridged workflow is unchanged. For an opted-in host, set the
+ordered NIC roles in its private inventory, for example:
 
-The UTM configuration helper requires each selected Host Only NIC and UUID to
-already exist at the corresponding index in the template. UTM does not expose
-`HostNetUuid` through its scripting interface; the helper makes UTM save its
-cached configuration before checking the saved UUID and scriptable NIC
-fields. A directly edited plist alone is not proof of the UUID used at startup.
-The existing Bridged provisioning and deletion behavior is unchanged.
+```yaml
+utm_host_only_registration_enabled: true
+utm_host_only_nic_roles:
+  - host_only_uuid: "12345678-1234-1234-1234-123456789ABC"
+  - bridge: "example0"
+```
+
+Replace the example UUID and interface with the intended values. The role order
+is management, then LAB and DMZ when those addresses are configured; exactly
+one role is required for each guest NIC. At least one role must be Host Only.
+The inventory's normal guest network settings must be appropriate for those
+roles. Existing, non-clone guests cannot use this option.
+
+The root-side transaction holds the Bridge Manager's apply lock and refuses to
+proceed if automatic Apply authorization exists, the Executor is not READY, or
+a transaction Guard exists. It does not change authorization. The deployed
+Collector must scan UTM's Documents directory, its loaded job must match its
+LaunchAgent, and its complete fresh inventory must match the Policy before
+cloning. The Collector user runs UTM operations; Policy and ownership records
+are managed as root. The playbook cannot configure Collector roots.
+
+The stopped template is exported to private staging, given a new VM UUID and
+NIC identities, and imported through UTM. Its ownership is recorded before
+import. After UTM saves its cached configuration, NIC identity is checked,
+fresh Collector output is compared, and only the owned MACs are added to the
+Policy before startup. The saved and cached identity checks do not prove the
+network actually used after startup; runtime Host Only connectivity has not been
+verified. Interrupted transactions retain their ownership record for retry.
+
+Keep the option and roles in the inventory when deleting the VM. Deletion uses
+the recorded ownership, retains template protection and explicit confirmation,
+and removes only the owned identities after Collector confirms disappearance.
+It refuses to remove the last MAC required by a configured network. Do not
+delete an opted-in VM using the legacy disabled path.
